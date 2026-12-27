@@ -1,0 +1,56 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owns(uid) { return request.auth != null && request.auth.uid == uid; }
+    function validString(value, max) { return value is string && value.size() <= max; }
+    function validBookmark(d) {
+      return d.keys().hasAll(['url','title','description','collectionId','tags','favorite','createdAt','updatedAt'])
+        && d.keys().hasOnly(['url','title','description','collectionId','tags','favorite','createdAt','updatedAt'])
+        && validString(d.url, 4096) && d.url.matches('https?://[^\\s]+')
+        && validString(d.title, 250) && d.title.size() > 0
+        && validString(d.description, 2000)
+        && validString(d.collectionId, 128)
+        && d.tags is list && d.tags.size() <= 20
+        && (d.tags.size() <= 0 || validString(d.tags[0], 50))
+        && (d.tags.size() <= 1 || validString(d.tags[1], 50))
+        && (d.tags.size() <= 2 || validString(d.tags[2], 50))
+        && (d.tags.size() <= 3 || validString(d.tags[3], 50))
+        && (d.tags.size() <= 4 || validString(d.tags[4], 50))
+        && (d.tags.size() <= 5 || validString(d.tags[5], 50))
+        && (d.tags.size() <= 6 || validString(d.tags[6], 50))
+        && (d.tags.size() <= 7 || validString(d.tags[7], 50))
+        && (d.tags.size() <= 8 || validString(d.tags[8], 50))
+        && (d.tags.size() <= 9 || validString(d.tags[9], 50))
+        && (d.tags.size() <= 10 || validString(d.tags[10], 50))
+        && (d.tags.size() <= 11 || validString(d.tags[11], 50))
+        && (d.tags.size() <= 12 || validString(d.tags[12], 50))
+        && (d.tags.size() <= 13 || validString(d.tags[13], 50))
+        && (d.tags.size() <= 14 || validString(d.tags[14], 50))
+        && (d.tags.size() <= 15 || validString(d.tags[15], 50))
+        && (d.tags.size() <= 16 || validString(d.tags[16], 50))
+        && (d.tags.size() <= 17 || validString(d.tags[17], 50))
+        && (d.tags.size() <= 18 || validString(d.tags[18], 50))
+        && (d.tags.size() <= 19 || validString(d.tags[19], 50))
+        && d.favorite is bool && d.createdAt is timestamp && d.updatedAt is timestamp;
+    }
+    function validCollection(d) {
+      return d.keys().hasAll(['name','createdAt','updatedAt']) && d.keys().hasOnly(['name','createdAt','updatedAt'])
+        && validString(d.name, 100) && d.name.size() > 0 && d.createdAt is timestamp && d.updatedAt is timestamp;
+    }
+    match /users/{uid}/bookmarks/{id} {
+      allow get, list, delete: if owns(uid);
+      allow create: if owns(uid) && validBookmark(request.resource.data)
+        && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
+      allow update: if owns(uid) && validBookmark(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt && request.resource.data.updatedAt == request.time;
+    }
+    match /users/{uid}/collections/{id} {
+      allow get, list, delete: if owns(uid);
+      allow create: if owns(uid) && validCollection(request.resource.data)
+        && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
+      allow update: if owns(uid) && validCollection(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt && request.resource.data.updatedAt == request.time;
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}
