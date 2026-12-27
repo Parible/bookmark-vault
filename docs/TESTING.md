@@ -1,6 +1,6 @@
 # Release verification
 
-Automated: `npm test` (model, validation, JSON transfer, HTML escaping, mocked Vercel API); `npm run test:html` (HTML actual DOM round-trip, folders and unsafe URLs); `npm run build` (Vite); `npm run test:rules` (Firestore emulator). CI uses standard public GitHub runners, no secrets and a demo project. Java 21 is recommended. The local environment could run dependency-free tests; the isolated Hobby sandbox also passed the HTML DOM tests and Vite production build. The lockfile was generated and byte-verified from that dependency installation. The CI workflow repeats all automated release checks. Never run rule tests against a real project.
+Automated: `npm test` (model, validation, JSON transfer, HTML escaping, mocked Vercel API); `npm run test:html` (HTML actual DOM round-trip, folders and unsafe URLs); `npm run build` (Vite); `npm run test:rules` (Firestore emulator). CI uses standard public GitHub runners, no secrets and a demo project. Java 21 is recommended. On 27 December 2026, the isolated Hobby sandbox passed all 14 tests (8 pure/model/provider-mock, 2 HTML DOM, 4 Firestore emulator groups), the Vite production build, and the production dependency audit (zero reported vulnerabilities) after upgrading to Firebase 13.5.1. The lockfile was generated and byte-verified from that dependency installation. The CI workflow repeats the checks. Live OAuth and cross-device checks remain a separate release gate. Never run rule tests against a real project.
 
 ## Live smoke test (after Firebase and Vercel setup)
 
