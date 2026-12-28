@@ -1,4 +1,12 @@
 const PATHS = {
+  settings: <><circle cx="12" cy="12" r="3"/><path d="M12 3l1.2 2.6 2.8 1.2 2.6-.9 1.5 2.6-2.2 1.9v3.2l2.2 1.9-1.5 2.6-2.6-.9-2.8 1.2L12 21l-1.2-2.6L8 17.2l-2.6.9-1.5-2.6 2.2-1.9v-3.2L3.9 8.5l1.5-2.6 2.6.9 2.8-1.2z"/></>,
+  grid: <><rect x="3" y="4" width="8" height="7" rx="1.2"/><rect x="13" y="4" width="8" height="7" rx="1.2"/><rect x="3" y="13" width="8" height="7" rx="1.2"/><rect x="13" y="13" width="8" height="7" rx="1.2"/></>,
+  gridSmall: <path d="M3 4h4v6H3zM10 4h4v6h-4zM17 4h4v6h-4zM3 14h4v6H3zM10 14h4v6h-4zM17 14h4v6h-4z"/>,
+  gridLarge: <><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 15h18"/></>,
+  list: <path d="M3 5h4v3H3zM10 6.5h11M3 10.5h4v3H3zM10 12h11M3 16h4v3H3zM10 17.5h11"/>,
+  live: <><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M10 12l5 3-5 3z"/></>,
+  shield: <><path d="M12 3l8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6z"/><path d="M9 12l2 2 4-4"/></>,
+
   search: <><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.500 4.500"/></>, plus: <path d="M12 5v14M5 12h14"/>, x: <path d="M6 6l12 12M18 6L6 18"/>, down: <path d="M7 10l5 5 5-5"/>, back: <path d="M14.500 5.500L8 12l6.500 6.500"/>,
   dots: <><circle cx="5.500" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="18.500" cy="12" r="1" fill="currentColor"/></>,
   star: <path d="M12 3.500l2.600 5.400 5.900.8-4.300 4.100 1.100 5.900L12 16.900l-5.300 2.800 1.100-5.900L3.500 9.700l5.900-.8z"/>, open: <path d="M8 16l8-8M9.500 8H16v6.500"/>,

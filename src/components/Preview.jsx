@@ -1,36 +1,47 @@
 import { useEffect, useRef, useState } from 'react';
-import { inkFor, siteName } from '../lib/preview.js';
-import { loadPreviewImage } from '../lib/store.js';
+import { autoColor, inkFor, livePreviewUrl, siteName } from '../lib/preview.js';
+import { safeHref } from '../lib/model.js';
+import Icon from './Icon.jsx';
 
-export function SiteTile({ url, color, size = 34 }) {
+export function SiteTile({ url, color = autoColor(url), size = 34 }) {
   return <span className="tile" aria-hidden="true" style={{ width: size, height: size, borderRadius: Math.round(size * 0.27), fontSize: Math.round(size * 0.52), background: color, color: inkFor(color) }}>{siteName(url).charAt(0).toUpperCase()}</span>;
 }
-// Screenshots are read from the private library only when the card comes near the screen.
-function useScreenshot(uid, id, preview, given) {
-  const box = useRef(null), [near, setNear] = useState(false), [loaded, setLoaded] = useState({ key: '', image: '' });
-  const key = !given && uid && id && preview.mode === 'shot' ? `${id}/${preview.version}` : '';
-  useEffect(() => {
-    if (!key || near) return undefined;
-    if (!('IntersectionObserver' in window)) { setNear(true); return undefined; }
-    const watcher = new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting)) setNear(true); }, { rootMargin: '300px' });
-    watcher.observe(box.current);
-    return () => watcher.disconnect();
-  }, [key, near]);
-  useEffect(() => {
-    if (!key || !near) return undefined;
-    let active = true;
-    loadPreviewImage(uid, id, preview.version).then(image => active && setLoaded({ key, image }), () => active && setLoaded({ key, image: '', failed: true }));
-    return () => { active = false; };
-  }, [key, near]);
-  const current = loaded.key === key ? loaded : {};
-  return { box, image: given || current.image || '', waiting: !!key && !current.image && !current.failed };
+export function ColorCover({ bookmark, mark = 60 }) {
+  const color = autoColor(bookmark.url);
+  return <span className="preview cover" style={{ background: color, color: inkFor(color) }}><span aria-hidden="true" style={{ fontSize: mark, fontWeight: 700, lineHeight: 1 }}>{siteName(bookmark.url).charAt(0).toUpperCase()}</span><span className="cover-name">{siteName(bookmark.url)}</span></span>;
 }
-export default function Preview({ uid, bookmark, preview, image: given, mark = 60 }) {
-  const { box, image, waiting } = useScreenshot(uid, bookmark.id, preview, given);
-  // How far a hovering card scrolls: whatever part of the page the 16:10 window hides.
-  const measure = e => { const { naturalWidth: w, naturalHeight: h } = e.currentTarget; e.currentTarget.style.setProperty('--pan', `${-Math.max(0, (h - w * 0.625) / h * 100)}%`); };
-  if (preview.mode === 'shot' && image) return <span className="preview" ref={box}><img className="shot" src={image} alt="" decoding="async" onLoad={measure}/></span>;
-  if (waiting) return <span className="preview waiting" ref={box}/>;
-  if (preview.mode === 'icon') return <span className="preview plain" ref={box}><SiteTile url={bookmark.url} color={preview.color} size={Math.round(mark * 1.2)}/></span>;
-  return <span className="preview cover" ref={box} style={{ background: preview.color, color: inkFor(preview.color) }}><span aria-hidden="true" style={{ fontSize: mark, fontWeight: 700, lineHeight: 1 }}>{siteName(bookmark.url).charAt(0).toUpperCase()}</span><span className="cover-name">{siteName(bookmark.url)}</span></span>;
+// Render the genuine destination in an opaque sandbox. Do not proxy, scrape,
+// inspect its document or infer success from the iframe load event.
+function LiveFrame({ href, title, interactive }) {
+  const box = useRef(null), [size, setSize] = useState({ width: 0, height: 0 });
+  useEffect(() => {
+    const measure = () => { if (box.current) { const { width, height } = box.current.getBoundingClientRect(); setSize({ width, height }); } };
+    measure();
+    if (!('ResizeObserver' in window)) { window.addEventListener('resize', measure); return () => window.removeEventListener('resize', measure); }
+    const observer = new ResizeObserver(measure); observer.observe(box.current); return () => observer.disconnect();
+  }, []);
+  const scale = interactive ? 1 : Math.min(1, size.width / 1024), height = scale > 0 ? size.height / scale : 0;
+  return <div className={`live-frame ${interactive ? 'interactive' : ''}`} ref={box}>
+    {size.width > 0 && size.height > 0 && <iframe
+      title={`Live preview of ${title}`} src={href} sandbox="allow-scripts" referrerPolicy="no-referrer"
+      credentialless="" loading="lazy" tabIndex={interactive ? 0 : -1}
+      allow="camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'; clipboard-read 'none'; clipboard-write 'none'"
+      style={{ width: size.width / scale, height, transform: `scale(${scale})` }}
+    />}
+  </div>;
+}
+export default function Preview({ bookmark, mode = 'manual', active, onToggle, mark = 60, interactive = false, automatic = false }) {
+  const appOrigin = window.location.origin;
+  const href = livePreviewUrl(bookmark.url, appOrigin, automatic), manualHref = livePreviewUrl(bookmark.url, appOrigin);
+  const externalHref = safeHref(bookmark.url);
+  const shown = mode !== 'off' && active && !!href;
+  return <div className="preview-shell">
+    <div className="preview-area">
+      {shown ? <LiveFrame key={href} href={href} title={bookmark.title} interactive={interactive}/> : <ColorCover bookmark={bookmark} mark={mark}/>}
+      {!shown && mode !== 'off' && manualHref && <button type="button" className="preview-load" onClick={onToggle} aria-label={`Load live preview of ${bookmark.title}`} title="Contacts the bookmarked website"><Icon name="live" size={16}/> Live preview</button>}
+      {shown && <button type="button" className="preview-close" onClick={onToggle} aria-label={`Close live preview of ${bookmark.title}`}><Icon name="x" size={17}/></button>}
+    </div>
+    {shown ? <div className="preview-caption"><span>Live · may be blocked by site</span>{externalHref && <a href={externalHref} target="_blank" rel="noopener noreferrer" aria-label={`Open ${bookmark.title} in a new tab`}>Open site <Icon name="open" size={14}/></a>}</div>
+      : mode !== 'off' && !manualHref && <div className="preview-caption"><span>Preview unavailable</span>{externalHref && <a href={externalHref} target="_blank" rel="noopener noreferrer">Open site <Icon name="open" size={14}/></a>}</div>}
+  </div>;
 }
