@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { autoColor, inkFor, livePreviewUrl, siteName } from '../lib/preview.js';
 import { safeHref } from '../lib/model.js';
 import Icon from './Icon.jsx';
@@ -14,6 +14,9 @@ export function ColorCover({ bookmark, mark = 60 }) {
 // inspect its document or infer success from the iframe load event.
 function LiveFrame({ href, title, interactive }) {
   const box = useRef(null), [size, setSize] = useState({ width: 0, height: 0 });
+  // Set the native Boolean attribute before navigation, independent of how
+  // React serializes credentialless. Never claim anonymity on older browsers.
+  const attachFrame = useCallback(node => { if (node) { node.setAttribute('credentialless', ''); if (node.getAttribute('src') !== href) node.setAttribute('src', href); } }, [href]);
   useEffect(() => {
     const measure = () => { if (box.current) { const { width, height } = box.current.getBoundingClientRect(); setSize({ width, height }); } };
     measure();
@@ -23,8 +26,8 @@ function LiveFrame({ href, title, interactive }) {
   const scale = interactive ? 1 : Math.min(1, size.width / 1024), height = scale > 0 ? size.height / scale : 0;
   return <div className={`live-frame ${interactive ? 'interactive' : ''}`} ref={box}>
     {size.width > 0 && size.height > 0 && <iframe
-      title={`Live preview of ${title}`} src={href} sandbox="allow-scripts" referrerPolicy="no-referrer"
-      credentialless="" loading="lazy" tabIndex={interactive ? 0 : -1}
+      ref={attachFrame} title={`Live preview of ${title}`} sandbox="allow-scripts" referrerPolicy="no-referrer"
+      loading="lazy" tabIndex={interactive ? 0 : -1}
       allow="camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'; clipboard-read 'none'; clipboard-write 'none'"
       style={{ width: size.width / scale, height, transform: `scale(${scale})` }}
     />}
