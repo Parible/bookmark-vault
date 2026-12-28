@@ -2,6 +2,8 @@
 
 A lightweight, public-source bookmark manager with private, real-time synced libraries. Built with React, Vite, Firebase Authentication and Cloud Firestore. The interface is intentionally a simple functional baseline, ready for a visual redesign.
 
+**Live app:** [Bookmark Vault](https://bookmark-vault-jet.vercel.app/)
+
 ## Features
 
 - Google and GitHub sign-in; connect a second provider from the account menu to keep the same library.
@@ -15,10 +17,10 @@ A lightweight, public-source bookmark manager with private, real-time synced lib
 2. Create Cloud Firestore in **Standard** mode (choose the region deliberately; location is permanent), in production/locked mode. Deploy `firestore.rules` before using the app. In the console, select Firestore > Rules, replace with the checked-in file, and publish. Alternatively, run `npx firebase login` then `npx firebase deploy --only firestore:rules,firestore:indexes --project YOUR_PROJECT_ID`. Confirm the correct target project before deploying. Never switch to test-mode rules.
 3. Authentication > Sign-in method: enable **Google**, configure support email, then enable **GitHub**. Create a new GitHub OAuth app via [GitHub Developer Settings](https://github.com/settings/developers), set the homepage to your eventual Vercel URL, and use Firebase's exact callback URL (typically `https://YOUR_PROJECT_ID.firebaseapp.com/__/auth/handler`). Put the OAuth client ID and client secret **only in Firebase Authentication provider settings**, not Vercel frontend variables, source code, or chat. See [Firebase GitHub sign-in](https://firebase.google.com/docs/auth/web/github-auth) and [Google sign-in](https://firebase.google.com/docs/auth/web/google-signin).
 4. Copy `.env.example` to `.env.local`. Fill only the Firebase Web App public configuration values from Firebase Project settings. Never put an admin service account, GitHub OAuth secret, personal link export, or Vercel access token in a `VITE_` variable. `VITE_USE_EMULATORS` must be false for production. Client Firebase config is visible in the built app by design; rules are the security boundary.
-5. With Node 22+ installed, run `npm ci`, `npm test`, `npm run test:html`, `npm run build`, and `npm run test:rules` (Java 21 recommended). The committed `package-lock.json` pins the resolved dependency tree. See `docs/TESTING.md`.
+5. With Node 22 installed, run `npm ci`, `npm test`, `npm run test:html`, `npm run build`, and `npm run test:rules` (Java 21 recommended). The committed `package-lock.json` pins the resolved dependency tree. See `docs/TESTING.md`.
 6. Import this GitHub repository into a **Vercel Hobby** personal project. Framework Vite, install command `npm ci`, build command `npm run build`, output `dist` (already in `vercel.json`). Copy the four required and optional sender ID `VITE_FIREBASE_*` config values to Vercel Project Settings > Environment Variables for production. This is a static SPA; no Vercel Functions, storage, or paid product required. Verify the project is Hobby, not a paid team. Review Hobby terms and quotas; it is for personal/non-commercial use.
 7. In Firebase Authentication > Settings > Authorized domains add your exact Vercel production hostname, and `localhost` if manually testing production auth locally. Avoid granting broad preview access; add a specific preview hostname only if needed. Make sure the GitHub OAuth callback is the one shown by Firebase, not the Vercel domain. Redeploy after environment changes.
-8. Follow the live two-account smoke test in `docs/TESTING.md` before publishing the URL. Do not claim production readiness until the emulator suite and live test are green.
+8. Follow the two-account smoke test in `docs/TESTING.md` before broad promotion. The current deployment has passed live Google/GitHub login, synthetic CRUD, and two-tab sync checks; remaining checks are documented there.
 
 ## Local development (no cloud account or costs)
 
