@@ -37,6 +37,16 @@ service cloud.firestore {
       return d.keys().hasAll(['name','createdAt','updatedAt']) && d.keys().hasOnly(['name','createdAt','updatedAt'])
         && validString(d.name, 100) && d.name.size() > 0 && d.createdAt is timestamp && d.updatedAt is timestamp;
     }
+    // Must match IMAGE_MAX and isStoredImage in src/lib/preview.js.
+    function validPreview(d) {
+      return d.keys().hasAll(['image','updatedAt']) && d.keys().hasOnly(['image','updatedAt'])
+        && validString(d.image, 400000) && d.image.matches('data:image/(webp|jpeg);base64,[A-Za-z0-9+/=]+')
+        && d.updatedAt == request.time;
+    }
+    function validPreviewIndex(d) {
+      return d.keys().hasAll(['items','updatedAt']) && d.keys().hasOnly(['items','updatedAt'])
+        && d.items is map && d.items.size() <= 8000 && d.updatedAt == request.time;
+    }
     match /users/{uid}/bookmarks/{id} {
       allow get, list, delete: if owns(uid);
       allow create: if owns(uid) && validBookmark(request.resource.data)
@@ -50,6 +60,14 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
       allow update: if owns(uid) && validCollection(request.resource.data)
         && request.resource.data.createdAt == resource.data.createdAt && request.resource.data.updatedAt == request.time;
+    }
+    match /users/{uid}/previews/{id} {
+      allow get, delete: if owns(uid);
+      allow create, update: if owns(uid) && id.size() <= 128 && validPreview(request.resource.data);
+    }
+    match /users/{uid}/settings/previews {
+      allow get, delete: if owns(uid);
+      allow create, update: if owns(uid) && validPreviewIndex(request.resource.data);
     }
     match /{document=**} { allow read, write: if false; }
   }

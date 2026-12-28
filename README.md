@@ -1,15 +1,24 @@
 # Bookmark Vault
 
-A lightweight, public-source bookmark manager with private, real-time synced libraries. Built with React, Vite, Firebase Authentication and Cloud Firestore. The interface is intentionally a simple functional baseline, ready for a visual redesign.
+A lightweight, public-source bookmark manager with private, real-time synced libraries. Built with React, Vite, Firebase Authentication and Cloud Firestore.
 
 **Live app:** [Bookmark Vault](https://bookmark-vault-jet.vercel.app/)
 
 ## Features
 
 - Google and GitHub sign-in; connect a second provider from the account menu to keep the same library.
-- Bookmark cards, create/edit/delete, favorite toggle, full-text client-side search, tags, collection create/rename/delete, unfiled view, sorting and incremental card rendering.
+- Visual bookmark cards. Each one shows a screenshot you add, a colour cover or a site tile. A details view shows the whole preview, note, collection and tags.
+- Create/edit/delete with a few seconds to undo, favorite toggle, full-text client-side search, tags, collection create/rename/delete, unfiled view, sorting and incremental card rendering.
 - Import browser bookmarks (Netscape HTML) or JSON with a preview, validation and duplicate URL detection. Export complete libraries in either format. Nested folders become named collection paths. JSON and our HTML preserve tags, favorite status and notes; other browsers may ignore custom HTML attributes.
 - Optional, explicitly authorized Vercel project import. Render, GitHub, Railway and other sites use ordinary URL entry. No scraping, no background provider access, no token stored in Firestore or browser storage.
+
+## Card previews
+
+- A preview is a screenshot that you drop, paste or choose. It is cropped and shrunk in the browser (at most 400,000 characters as a data URL) and saved in your private library. Bookmarks without one get an automatic colour cover. The bookmarked site and third-party preview services are never contacted.
+- `users/{uid}/previews/{bookmarkId}` holds one screenshot and is read only when its card comes near the screen. `users/{uid}/settings/previews` is one small index of preview styles, so a library costs one extra read to open plus one read per screenshot shown.
+- Screenshots are kept in memory only, like the rest of the library, and cleared on sign-out.
+- **Publish the updated `firestore.rules` to switch previews on.** Until then everything else works and cards use automatic covers. Deploying `firestore.indexes.json` as well is recommended: it stops Firestore indexing screenshot data.
+- JSON and HTML exports contain bookmarks, not screenshots.
 
 ## Deployment checklist (free only)
 
@@ -53,6 +62,8 @@ React UI (static Vercel) -> Firebase Auth (Google / GitHub)
                        -> optional direct Vercel API, explicit token + consent
 users/{uid}/bookmarks/{id}
 users/{uid}/collections/{id}
+users/{uid}/previews/{bookmarkId}
+users/{uid}/settings/previews
 ```
 
 No global public bookmark collection and no admin SDK or backend secrets. Firestore rules deny all other paths, reject anonymous/cross-account reads and writes, enforce allowed fields and timestamps. Tag count and element sizes are bounded; the client validates links independently to prevent executable schemes or embedded credentials. New bookmark URLs are not automatically contacted; no image/metadata tracking services. External links open in a separate tab without a referrer. Snapshots use memory-only cache, unsubscribed when accounts change. Auth persists using Firebase's normal browser session storage mechanisms. Sign out on shared devices. Exports contain personal data; save carefully. Data is private between users, not end-to-end encrypted against project administrators or Firebase. There is no sharing endpoint.
@@ -61,12 +72,13 @@ Bookmarks have server timestamps and explicit collection IDs. Deleting a collect
 
 ## Free-tier design and limits
 
-One live listener per user's bookmark collection and one for collections. Filters and search operate on loaded data and do not issue additional queries. No per-card remote lookups or server jobs. Spark currently allows 50,000 reads and 20,000 writes/day across the project; one device's initial load can read every bookmark. A public app can exhaust shared quotas, so monitor usage, start small, and consider Firebase App Check for Firestore before wider promotion. See [Firebase pricing](https://firebase.google.com/docs/projects/billing/firebase-pricing-plans) and [Firestore quotas](https://firebase.google.com/docs/firestore/quotas). If free limits are exhausted, operations can fail instead of automatically charging on Spark. Vercel Hobby quotas/personal use terms also apply. Avoid enabling Blaze, paid integrations, or larger paid runners.
+One live listener per user's bookmark collection and one for collections. One more listener reads the preview index. Screenshots add stored data and downloads, which count toward the Spark limits. Filters and search operate on loaded data and do not issue additional queries. No server jobs. Spark currently allows 50,000 reads and 20,000 writes/day across the project; one device's initial load can read every bookmark. A public app can exhaust shared quotas, so monitor usage, start small, and consider Firebase App Check for Firestore before wider promotion. See [Firebase pricing](https://firebase.google.com/docs/projects/billing/firebase-pricing-plans) and [Firestore quotas](https://firebase.google.com/docs/firestore/quotas). If free limits are exhausted, operations can fail instead of automatically charging on Spark. Vercel Hobby quotas/personal use terms also apply. Avoid enabling Blaze, paid integrations, or larger paid runners.
 
-## Redesign handoff
+## Code map
 
 - `src/styles.css`: all visual styling/theme tokens, responsive card grid, accessibility focus states.
 - `src/components`: presentation, editor/import dialogs, dashboard layout.
 - `src/lib/model.js`, `transfer.js`: pure validation, filtering, import/export.
+- `src/lib/preview.js`, `image.js`: preview styles, validation and on-device screenshot shrinking.
 - `src/lib/store.js`, `firebase.js`: Firebase access and authentication, keep behavior and ownership model unchanged.
 - `firestore.rules` and `tests`: release gates. No personal data or credentials should ever be committed. See `docs/DESIGN_HANDOFF.md`.

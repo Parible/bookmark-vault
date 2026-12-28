@@ -1,15 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import '@fontsource-variable/geist';
 import { configured, observeAuth, login, errorText } from './lib/firebase.js';
 import Dashboard from './components/Dashboard.jsx';
+import { Logo } from './components/Icon.jsx';
+import SignIn from './components/SignIn.jsx';
 import './styles.css';
 function App() {
   const [user, setUser] = useState(undefined), [busy, setBusy] = useState(false), [error, setError] = useState('');
   useEffect(() => configured ? observeAuth(setUser) : undefined, []);
   const signIn = async kind => { setBusy(true); setError(''); try { await login(kind); } catch(e) { setError(errorText(e)); } finally { setBusy(false); } };
-  if (!configured) return <main className="auth-screen"><section className="auth-card"><h1>Bookmark Vault</h1><h2>Setup required</h2><p>Configure the Firebase web app environment variables in the README, then rebuild. No live data is available yet.</p></section></main>;
-  if (user === undefined) return <main className="auth-screen" role="status">Connecting…</main>;
+  if (!configured) return <main className="center-screen"><section className="setup"><Logo size={44}/><h1>Finish setting up</h1><p>Bookmark Vault is not connected to Firebase yet. Add the web app settings listed in the README, then rebuild.</p></section></main>;
+  if (user === undefined) return <main className="center-screen" role="status"><span className="connecting"><Logo size={44}/><span className="sr-only">Connecting</span></span></main>;
   if (user) return <Dashboard key={user.uid} user={user}/>;
-  return <main className="auth-screen"><section className="auth-card"><div className="brand-mark" aria-hidden="true">▣</div><h1>Bookmark Vault</h1><p>Save and organize your links. Privately synced across devices.</p><button className="primary" disabled={busy} onClick={() => signIn('google')}>Continue with Google</button><button disabled={busy} onClick={() => signIn('github')}>Continue with GitHub</button>{error && <p className="error" role="alert">{error}</p>}<small>Sign in to access your own bookmarks. Your library is not shared with other accounts.</small></section></main>;
+  return <SignIn busy={busy} error={error} signIn={signIn}/>;
 }
 createRoot(document.getElementById('root')).render(<React.StrictMode><App/></React.StrictMode>);

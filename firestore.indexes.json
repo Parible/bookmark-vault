@@ -1,1 +1,7 @@
-{"indexes":[],"fieldOverrides":[]}
+{
+  "indexes": [],
+  "fieldOverrides": [
+    { "collectionGroup": "previews", "fieldPath": "image", "indexes": [] },
+    { "collectionGroup": "settings", "fieldPath": "items", "indexes": [] }
+  ]
+}

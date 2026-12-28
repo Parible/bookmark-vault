@@ -8,6 +8,14 @@ The functional baseline is live at https://bookmark-vault-jet.vercel.app/. On 28
 
 Remaining before broad promotion: verify two physically separate devices and a separate live UID, HTML/JSON import and export through the production UI, optional real Vercel import with a user-authorized token, mobile/keyboard accessibility, and quota-abuse protection. Automated tests cover the import/export formats, mocked provider results and two-UID ownership, but are not a substitute for those live checks.
 
+## After the Gallery redesign
+
+The results above were recorded before the redesign. Repeat the checklist below, and also check:
+
+- Publish the new `firestore.rules`, then add a bookmark with a screenshot, reload, and open it on a second device. Change it to a colour cover and confirm both devices update.
+- Delete a bookmark and a collection, use Undo, then delete again and wait for the message to close. Confirm the second device updates.
+- Before the rules are published, bookmarks must still save and the form must say custom previews are not switched on.
+
 ## Live smoke test checklist (after Firebase and Vercel setup)
 
 - Open production in a fresh browser; both sign-in buttons work and unauthenticated view has no bookmark data. Explicitly test real Google and GitHub sign-ins. Connect the other provider from the account menu if desired; same UID/library.

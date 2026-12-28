@@ -1,9 +1,22 @@
-import { domain, safeHref, normalizeTags } from '../lib/model.js';
-export default function BookmarkCard({ bookmark: b, collection, onEdit, onDelete, onFavorite, onTag, busy }) {
-  const href = safeHref(b.url); const host = domain(b.url);
-  return <article className="bookmark-card"><div className="card-top"><div className="site-mark" aria-hidden="true">{host.slice(0, 1).toUpperCase()}</div><div className="domain" title={host}>{host}</div><button className={`icon-button favorite ${b.favorite ? 'selected' : ''}`} aria-label={b.favorite ? `Remove ${b.title} from favorites` : `Favorite ${b.title}`} aria-pressed={b.favorite} onClick={() => onFavorite(b)} disabled={busy}>{b.favorite ? '★' : '☆'}</button></div>
-    <h3>{href ? <a href={href} target="_blank" rel="noopener noreferrer">{b.title}</a> : b.title}</h3><p className="link-preview" title={b.url}>{b.url}</p>{b.description && <p className="description">{b.description}</p>}
-    <div className="tags">{collection && <span className="collection-chip">{collection}</span>}{normalizeTags(b.tags).map(t => <button className="tag" key={t} onClick={() => onTag(t)}>{t}</button>)}</div>
-    <div className="card-actions"><button onClick={() => onEdit(b)} disabled={busy}>Edit</button><button className="danger-text" onClick={() => onDelete(b)} disabled={busy}>Delete</button>{href && <a className="open-link" href={href} target="_blank" rel="noopener noreferrer">Open ↗</a>}</div>
+import { domain, safeHref } from '../lib/model.js';
+import Icon from './Icon.jsx';
+import Menu, { MenuItem } from './Menu.jsx';
+import Preview, { SiteTile } from './Preview.jsx';
+export function FavoriteButton({ bookmark: b, onFavorite, locked, size = 20, className = '' }) {
+  return <button type="button" className={`icon-button star ${className}`} aria-label={b.favorite ? `Remove from favorites: ${b.title}` : `Add to favorites: ${b.title}`} aria-pressed={b.favorite} onClick={() => onFavorite(b)} disabled={locked}><Icon name="star" size={size} filled={b.favorite}/></button>;
+}
+export default function BookmarkCard({ uid, bookmark: b, preview, onDetails, onEdit, onDelete, onFavorite, onCopy, locked }) {
+  const href = safeHref(b.url), host = domain(b.url), picture = <Preview uid={uid} bookmark={b} preview={preview}/>;
+  return <article className="card">
+    {href ? <a className="picture" href={href} target="_blank" rel="noopener noreferrer" aria-label={`Open ${b.title}`}>{picture}</a> : <div className="picture">{picture}</div>}
+    <div className="card-foot"><SiteTile url={b.url} color={preview.color}/>
+      <button type="button" className="card-title" aria-label={`Details for ${b.title}`} onClick={() => onDetails(b)}><h2 title={b.title}>{b.title}</h2><span>{host}</span></button>
+      <FavoriteButton bookmark={b} onFavorite={onFavorite} locked={locked} className="slim"/>
+      <Menu label={`More actions for ${b.title}`} trigger={<Icon name="dots"/>} triggerClass="icon-button slim">
+        {href && <MenuItem icon="open" href={href}>Open site</MenuItem>}
+        <MenuItem icon="edit" onClick={() => onEdit(b)} disabled={locked}>Edit</MenuItem>
+        {href && <MenuItem icon="copy" onClick={() => onCopy(href)}>Copy link</MenuItem>}
+        <MenuItem icon="trash" danger onClick={() => onDelete(b)} disabled={locked}>Delete</MenuItem>
+      </Menu></div>
   </article>;
 }

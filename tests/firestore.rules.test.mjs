@@ -31,3 +31,14 @@ test('schema rejects unknown fields, malicious schemes, invalid tags, bad timest
   const alice=db('alice'); for(const patch of [{owner:'bob'},{url:'javascript:alert(1)'},{tags:[{}]},{tags:['a'.repeat(51)]},{title:''},{createdAt:Timestamp.fromMillis(0)},{description:'x'.repeat(2001)},{favorite:'true'}]) await assertFails(setDoc(link(alice,'alice'),{...b(),...patch}));
   await assertSucceeds(setDoc(link(alice,'alice'),b())); await assertFails(updateDoc(link(alice,'alice'),{createdAt:Timestamp.fromMillis(0),updatedAt:serverTimestamp()})); await assertFails(updateDoc(link(alice,'alice'),{favorite:true}));
 });
+const preview=(database,uid,id='one')=>doc(database,'users',uid,'previews',id);
+const index=(database,uid)=>doc(database,'users',uid,'settings','previews');
+const image=(size=40)=>'data:image/webp;base64,'+'A'.repeat(size);
+test('previews are private, screenshots are bounded and only safe image data is stored',async()=>{
+  const alice=db('alice'); await assertSucceeds(setDoc(preview(alice,'alice'),{image:image(390000),updatedAt:serverTimestamp()})); await assertSucceeds(getDoc(preview(alice,'alice')));
+  await assertSucceeds(setDoc(index(alice,'alice'),{items:{one:'s|#0a62f0|1'},updatedAt:serverTimestamp()},{merge:true})); await assertSucceeds(setDoc(index(alice,'alice'),{items:{two:'c|#0a62f0|2'},updatedAt:serverTimestamp()},{merge:true})); await assertSucceeds(getDoc(index(alice,'alice')));
+  for(const other of [db(null),db('bob')]) for(const ref of [preview(other,'alice'),index(other,'alice')]){ await assertFails(getDoc(ref)); await assertFails(setDoc(ref,{image:image(),updatedAt:serverTimestamp()})); await assertFails(deleteDoc(ref)); }
+  for(const bad of [{image:image(400001)},{image:'https://tracker.example/pixel.png'},{image:'data:image/svg+xml;base64,AAAA'},{image:image(),owner:'bob'},{image:image(),updatedAt:Timestamp.fromMillis(0)}]) await assertFails(setDoc(preview(alice,'alice','bad'),{updatedAt:serverTimestamp(),...bad}));
+  await assertFails(setDoc(index(alice,'alice'),{items:'x',updatedAt:serverTimestamp()})); await assertFails(setDoc(doc(alice,'users/alice/settings/other'),{items:{},updatedAt:serverTimestamp()}));
+  await assertSucceeds(deleteDoc(preview(alice,'alice')));
+});
