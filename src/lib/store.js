@@ -1,7 +1,7 @@
-import { collection, deleteField, disableNetwork, doc, enableNetwork, getDoc, onSnapshot, serverTimestamp, setDoc, updateDoc, deleteDoc, writeBatch } from 'firebase/firestore';
+import { collection, disableNetwork, doc, enableNetwork, onSnapshot, serverTimestamp, setDoc, updateDoc, deleteDoc, writeBatch } from 'firebase/firestore';
 import { db, auth } from './firebase.js';
 import { normalizeBookmark, collectionName, planImport } from './model.js';
-import { cleanPreview, encodeEntry, isStoredImage } from './preview.js';
+import { normalizePreferences } from './settings.js';
 function requireOwner(uid) { if (!uid || auth.currentUser?.uid !== uid) throw new Error('Your session changed. Please sign in again.'); }
 const path = (uid, kind) => collection(db, 'users', uid, kind);
 const ref = (uid, kind, id) => doc(path(uid, kind), id);
@@ -46,39 +46,14 @@ export async function commitImport(uid, data, bookmarks, collections, onProgress
   return plan;
 }
 
-// Previews live outside bookmark documents, so bookmarks never depend on them.
-// settings/previews is one small index for the whole library; previews/{bookmarkId} holds a screenshot, read only when its card is on screen.
-const previewIndex = uid => ref(uid, 'settings', 'previews');
-const images = new Map();
-export const clearPreviewImages = () => images.clear();
-export function subscribePreviews(uid, onData, onError) {
+// Only small preferences are stored; no remote page data or screenshot.
+const preferencesRef = uid => ref(uid, 'settings', 'preferences');
+export function subscribePreferences(uid, onData, onError) {
   requireOwner(uid);
-  return onSnapshot(previewIndex(uid), snap => onData(snap.data()?.items || {}), onError);
+  return onSnapshot(preferencesRef(uid), { includeMetadataChanges: true }, snap => onData(normalizePreferences(snap.data()), snap.metadata), onError);
 }
-export function loadPreviewImage(uid, id, version) {
-  const key = `${uid}/${id}/${version}`;
-  if (!images.has(key)) images.set(key, (async () => {
-    requireOwner(uid);
-    const image = (await getDoc(ref(uid, 'previews', id))).data()?.image;
-    if (!isStoredImage(image)) throw new Error('No screenshot is stored for this bookmark.');
-    return image;
-  })().catch(e => { images.delete(key); throw e; }));
-  return images.get(key);
-}
-export async function savePreview(uid, id, input) {
+export async function savePreferences(uid, input) {
   requireOwner(uid);
-  const p = cleanPreview(input), version = String(Date.now()), batch = writeBatch(db);
-  if (p.image) batch.set(ref(uid, 'previews', id), { image: p.image, updatedAt: serverTimestamp() });
-  else batch.delete(ref(uid, 'previews', id));
-  batch.set(previewIndex(uid), { items: { [id]: encodeEntry({ ...p, version }) }, updatedAt: serverTimestamp() }, { merge: true });
-  await batch.commit();
-  if (p.image) images.set(`${uid}/${id}/${version}`, Promise.resolve(p.image));
-}
-export async function removePreview(uid, id) {
-  requireOwner(uid);
-  const batch = writeBatch(db);
-  batch.delete(ref(uid, 'previews', id));
-  batch.set(previewIndex(uid), { items: { [id]: deleteField() }, updatedAt: serverTimestamp() }, { merge: true });
-  await batch.commit();
+  await setDoc(preferencesRef(uid), { ...normalizePreferences(input), updatedAt: serverTimestamp() });
 }
 export async function reconnect() { await disableNetwork(db); await enableNetwork(db); }

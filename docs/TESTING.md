@@ -8,13 +8,13 @@ The functional baseline is live at https://bookmark-vault-jet.vercel.app/. On 28
 
 Remaining before broad promotion: verify two physically separate devices and a separate live UID, HTML/JSON import and export through the production UI, optional real Vercel import with a user-authorized token, mobile/keyboard accessibility, and quota-abuse protection. Automated tests cover the import/export formats, mocked provider results and two-UID ownership, but are not a substitute for those live checks.
 
-## After the Gallery redesign
+## Gallery live preview, grid and settings update
 
-The results above were recorded before the redesign. Repeat the checklist below, and also check:
-
-- Publish the new `firestore.rules`, then add a bookmark with a screenshot, reload, and open it on a second device. Change it to a colour cover and confirm both devices update.
-- Delete a bookmark and a collection, use Undo, then delete again and wait for the message to close. Confirm the second device updates.
-- Before the rules are published, bookmarks must still save and the form must say custom previews are not switched on.
+- Publish the new `firestore.rules`. Verify owners can write preferences and read their own settings; separate/anonymous UIDs and arbitrary paths are denied. New screenshot writes are denied, and legacy records remain owner-only.
+- Add a synthetic embeddable HTTPS bookmark. No iframe should render until clicking Live preview with the default setting. Verify the page is framed with sandbox, no referrer and no app proxy; close it and confirm the iframe is removed. Test Details preview, a blocked site, and the always-available Open site fallback. Verify HTTP, local/IP, same-origin and unsafe schemes cannot frame.
+- In Settings, switch layouts between compact, comfortable, large and list. Reload and open a second tab to check saved grid size. Switch to Off to disable previews. Explicitly enable Automatic only in a test library: check at most three visible eligible frames, no URL with query/fragment automatically loads, and the frames pause in list view, settings, dialogs and hidden tabs. Confirm consent is browser-local and that sign-out clears visible frames. Restore On demand.
+- Delete a synthetic bookmark and collection, use Undo, then delete again and wait for the message to close. Confirm the other tab updates.
+- With old rules, bookmarks must still save; settings must clearly indicate when grid changes are temporary rather than synced. Do not use real personal URLs for test previews.
 
 ## Live smoke test checklist (after Firebase and Vercel setup)
 
