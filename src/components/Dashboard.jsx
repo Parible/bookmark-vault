@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { subscribe, saveBookmark, removeBookmark, setFavorite, saveCollection, removeCollection, commitImport, subscribePreferences, savePreferences, reconnect } from '../lib/store.js';
 import { errorText, logout, linkProvider } from '../lib/firebase.js';
 import { filterBookmarks, normalizeTags, collectionName } from '../lib/model.js';
-import { chooseAutomaticPreviews, livePreviewUrl } from '../lib/preview.js';
-import { DEFAULT_PREFERENCES, GRID_OPTIONS, normalizeGrid, readPreviewMode, writePreviewMode } from '../lib/settings.js';
+import { DEFAULT_PREFERENCES, DEFAULT_TAGS, GRID_OPTIONS, normalizeGrid, readPreviewMode, writePreviewMode, readTheme, writeTheme } from '../lib/settings.js';
 import SettingsPage from './SettingsPage.jsx';
+import Avatar from './Avatar.jsx';
+import {clearMetadata} from '../lib/metadata.js';
 import { exportJson, exportHtml, downloadFile } from '../lib/transfer.js';
 import BookmarkCard from './BookmarkCard.jsx';
 import BookmarkDetails from './BookmarkDetails.jsx';
@@ -28,10 +29,9 @@ export default function Dashboard({ user }) {
   const uid = user.uid;
   const [allBookmarks, setBookmarks] = useState([]), [allCollections, setCollections] = useState([]);
   const [grid, setGrid] = useState(DEFAULT_PREFERENCES.grid), [gridStatus, setGridStatus] = useState('loading');
-  const [previewMode, setPreviewMode] = useState(() => readPreviewMode(uid)), [manual, setManual] = useState(null), [suppressed, setSuppressed] = useState([]), [visible, setVisible] = useState([]);
+  const [previewMode, setPreviewMode] = useState(() => readPreviewMode(uid)), [theme,setTheme] = useState(readTheme);
   const [settingsOpen, setSettingsOpen] = useState(() => location.hash === '#settings');
   const [foreground, setForeground] = useState(() => document.visibilityState !== 'hidden');
-  const gridRef = useRef(null);
   const [metadata, setMetadata] = useState({}), [synced, setSynced] = useState({}), [slow, setSlow] = useState(false), [loadError, setLoadError] = useState(''), [error, setError] = useState(''), [toast, setToast] = useState(null);
   const [search, setSearch] = useState(''), [view, setView] = useState('all'), [tag, setTag] = useState(''), [sort, setSort] = useState('newest'), [limit, setLimit] = useState(PAGE);
   const [editor, setEditor] = useState(null), [collectionEditor, setCollectionEditor] = useState(null), [details, setDetails] = useState(''), [importOpen, setImport] = useState(false), [doomed, setDoomed] = useState(null);
@@ -76,7 +76,7 @@ export default function Dashboard({ user }) {
   const bookmarks = useMemo(() => doomed?.kind === 'bookmark' ? allBookmarks.filter(b => b.id !== doomed.id) : allBookmarks, [allBookmarks, doomed]);
   const collections = useMemo(() => allCollections.filter(c => doomed?.kind !== 'collection' || c.id !== doomed.id).sort((a, b) => a.name.localeCompare(b.name)), [allCollections, doomed]);
   const names = useMemo(() => new Map(collections.map(c => [c.id, c.name])), [collections]);
-  const tags = useMemo(() => [...new Map(bookmarks.flatMap(b => normalizeTags(b.tags)).map(t => [t.toLowerCase(), t])).values()].sort((a, b) => a.localeCompare(b)), [bookmarks]);
+  const tags = useMemo(() => [...new Map([...DEFAULT_TAGS,...bookmarks.flatMap(b => normalizeTags(b.tags))].map(t => [t.toLowerCase(), t])).values()].sort((a,b)=>a.localeCompare(b)), [bookmarks]);
   const collectionId = view.startsWith('c:') ? view.slice(2) : '', current = collections.find(c => c.id === collectionId), shownView = collectionId && !current ? 'all' : view;
   const filtered = useMemo(() => filterBookmarks(bookmarks, collections, { search, tag, sort, favorite: shownView === 'favorites', collection: shownView === 'unfiled' ? '' : current ? current.id : 'all' }), [bookmarks, collections, search, tag, sort, shownView, current]);
   const opened = details && bookmarks.find(b => b.id === details), term = search.trim();
@@ -106,38 +106,18 @@ export default function Dashboard({ user }) {
     window.addEventListener('hashchange', update); return () => window.removeEventListener('hashchange', update);
   }, []);
   useEffect(() => { const update = () => setForeground(document.visibilityState !== 'hidden'); document.addEventListener('visibilitychange', update); return () => document.removeEventListener('visibilitychange', update); }, []);
-  const openSettings = () => { setSettingsOpen(true); setManual(null); setVisible([]); location.hash = 'settings'; };
-  const backToLibrary = () => { setSettingsOpen(false); setManual(null); location.hash = ''; };
+  const openSettings = () => { setSettingsOpen(true); location.hash = 'settings'; };
+  const backToLibrary = () => { setSettingsOpen(false); location.hash = ''; };
   const updateGrid = value => {
     const next = normalizeGrid(value); setGrid(next);
     if (gridStatus === 'ready' && !locked) savePreferences(uid, { grid: next }).catch(e => { setGridStatus('error'); setError(errorText(e)); });
   };
-  const updatePreviewMode = value => {
-    setManual(null); setSuppressed([]); setVisible([]); setPreviewMode(writePreviewMode(uid, value));
-  };
+  const updatePreviewMode = value => setPreviewMode(writePreviewMode(uid,value));
+  const updateTheme = value => { const preferred=writeTheme(value);setTheme(preferred);document.documentElement.dataset.theme=preferred; };
   const modalOpen = !!(opened || editor || collectionEditor || importOpen);
-  // Observe only public-HTTPS, query-free eligible rendered cards, and cap the
-  // actual iframe count. No auto loading in settings, list view or dialogs.
-  useEffect(() => {
-    if (!foreground || previewMode !== 'automatic' || settingsOpen || modalOpen || grid === 'list' || phase !== 'ok' || !gridRef.current || !('IntersectionObserver' in window)) { setVisible([]); return undefined; }
-    const eligible = new Set(filtered.slice(0, limit).filter(b => livePreviewUrl(b.url, location.origin, true)).map(b => b.id));
-    const nodes = [...gridRef.current.querySelectorAll('[data-preview-id]')].filter(n => eligible.has(n.dataset.previewId));
-    const visible = new Set();
-    const observer = new IntersectionObserver(entries => {
-      for (const entry of entries) { const id = entry.target.dataset.previewId; if (entry.isIntersecting && entry.intersectionRatio >= 0.3) visible.add(id); else visible.delete(id); }
-      setVisible(nodes.map(n => n.dataset.previewId).filter(id => visible.has(id)));
-    }, { threshold: [0, 0.3] });
-    nodes.forEach(node => observer.observe(node));
-    return () => observer.disconnect();
-  }, [foreground, previewMode, settingsOpen, modalOpen, grid, phase, filtered, limit]);
-  useEffect(() => { setManual(null); setSuppressed([]); setVisible([]); }, [view, search, tag, sort, grid, settingsOpen]);
-  const framesAllowed = foreground && !settingsOpen && !modalOpen && grid !== 'list' && phase === 'ok' && previewMode !== 'off';
-  const activeManual = framesAllowed && manual && filtered.some(b => b.id === manual.id && b.url === manual.url) ? manual.id : '';
-  const autoIds = framesAllowed && previewMode === 'automatic' ? chooseAutomaticPreviews(visible, suppressed, activeManual) : [];
-  const togglePreview = id => {
-    if (id === activeManual || autoIds.includes(id)) { setManual(current => current?.id === id ? null : current); setSuppressed(xs => [...new Set([...xs, id])]); }
-    else { const bookmark = filtered.find(b => b.id === id); if (bookmark) setManual({ id, url: bookmark.url }); setSuppressed(xs => xs.filter(x => x !== id)); }
-  };
+  const allowAutomatic = foreground && !settingsOpen && !modalOpen && phase === 'ok';
+  const deleteGroup = collection => { go('all'); beginDelete({kind:'collection',id:collection.id}, `Deleted ${collection.name}. Its bookmarks are now unfiled.`); };
+  const clearPreviews = () => attempt(()=>clearMetadata(uid),'Preview cache cleared');
   const signOutUser = () => attempt(async () => { await finishDelete(); await logout(); });
 
   return <div className="app">
@@ -147,12 +127,13 @@ export default function Dashboard({ user }) {
       <button type="button" className="button add" disabled={locked} onClick={() => setEditor({ collectionId: current?.id || '' })}><Icon name="plus"/><span>Add bookmark</span></button>
       </>}
       <button className="icon-button settings-trigger" type="button" aria-label="Open settings" aria-pressed={settingsOpen} onClick={openSettings}><Icon name="settings" size={21}/></button>
-      <Menu label="Account and library" trigger={<Icon name="user" size={21}/>} triggerClass="icon-button account" panelClass="account-menu"><p className="account-name"><b>{user.displayName || user.email || 'Signed in'}</b>{user.displayName && user.email && <span>{user.email}</span>}<span role="status">{pending && phase === 'ok' ? 'Syncing' : STATUS[phase]}</span></p>
+      <Menu label="Account and library" trigger={<Avatar user={user}/>} triggerClass="icon-button account" panelClass="account-menu"><p className="account-name"><b>{user.displayName || user.email || 'Signed in'}</b>{user.displayName && user.email && <span>{user.email}</span>}<span role="status">{pending && phase === 'ok' ? 'Syncing' : STATUS[phase]}</span></p>
         <MenuItem icon="settings" onClick={openSettings}>Settings</MenuItem><MenuItem icon="import" disabled={locked} onClick={() => setImport(true)}>Import bookmarks</MenuItem><MenuItem icon="export" disabled={locked} onClick={() => exportData('json')}>Export as JSON</MenuItem><MenuItem icon="export" disabled={locked} onClick={() => exportData('html')}>Export as HTML</MenuItem><MenuItem icon="folder" disabled={locked} onClick={() => setCollectionEditor({})}>New collection</MenuItem>
         {PROVIDERS.filter(([id]) => !providers.includes(id)).map(([id, type, label]) => <MenuItem key={id} icon="plus" onClick={() => connect(type, label)}>Connect {label}</MenuItem>)}
         <MenuItem icon="back" onClick={signOutUser}>Sign out</MenuItem></Menu></header>
     {!settingsOpen && <><div className="bar filters"><nav className="tabs" aria-label="Collections">{tabs.map(([key, label]) => <button type="button" key={key} aria-pressed={shownView === key && !tag} onClick={() => go(key)}>{label}</button>)}</nav>
-      {current && !tag && <Menu label={`More actions for ${current.name}`} trigger={<Icon name="dots"/>}><MenuItem icon="edit" disabled={locked} onClick={() => setCollectionEditor({ current })}>Rename</MenuItem><MenuItem icon="trash" danger disabled={locked} onClick={() => { go('all'); beginDelete({ kind: 'collection', id: current.id }, `Deleted ${current.name}. Its bookmarks are now unfiled.`); }}>Delete collection</MenuItem></Menu>}
+      <button type="button" className="pill collection-add" aria-label="New collection" title="New collection" disabled={locked} onClick={()=>setCollectionEditor({})}><Icon name="plus" size={19}/><span>Collection</span></button>
+      {current && !tag && <Menu label={`More actions for ${current.name}`} trigger={<Icon name="dots"/>}><MenuItem icon="edit" disabled={locked} onClick={() => setCollectionEditor({ current })}>Rename</MenuItem><MenuItem icon="trash" danger disabled={locked} onClick={() => deleteGroup(current)}>Delete collection</MenuItem></Menu>}
       {tags.length > 0 && <Menu trigger={<>Tags <Icon name="down" size={18}/></>} triggerClass="pill" panelClass="tag-menu">{tags.map(t => <button type="button" className="tag" key={t} aria-pressed={tag.toLowerCase() === t.toLowerCase()} onClick={() => pickTag(t)}>{t}</button>)}</Menu>}
       <label className="sort"><span className="sr-only">Sort bookmarks</span><select value={sort} onChange={e => setSort(e.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="title">Title A to Z</option></select></label>
       <label className="grid-picker"><Icon name="grid" size={19}/><span className="sr-only">Grid layout</span><select aria-label="Grid layout" value={grid} onChange={e => updateGrid(e.target.value)}>{GRID_OPTIONS.map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select></label></div>
@@ -161,15 +142,15 @@ export default function Dashboard({ user }) {
     {phase === 'error' && <div className="note bad" role="alert"><span>Your library did not load. {loadError}</span><button type="button" className="button" onClick={() => location.reload()}>Try again</button></div>}
     {phase === 'offline' && <div className="note" role="status"><span>{everSynced ? 'You are offline. You can still browse. Adding and editing return when you reconnect.' : 'Your library cannot be reached yet. It opens as soon as you are connected.'}</span><button type="button" className="button secondary" onClick={() => reconnect().catch(() => {})}>Try again</button></div>}
     {error && <div className="note bad" role="alert"><span>{error}</span><button type="button" className="icon-button" aria-label="Dismiss" onClick={() => setError('')}><Icon name="x"/></button></div>}
-    {settingsOpen ? <SettingsPage grid={grid} onGrid={updateGrid} gridStatus={locked ? 'error' : gridStatus} previewMode={previewMode} onPreviewMode={updatePreviewMode} user={user} providers={providers} locked={locked} onConnect={connect} onImport={() => setImport(true)} onExport={exportData} onLogout={signOutUser} onBack={backToLibrary}/> : <main className={`grid grid-${grid}`} ref={gridRef}>
+    {settingsOpen ? <SettingsPage grid={grid} onGrid={updateGrid} gridStatus={locked ? 'error' : gridStatus} previewMode={previewMode} onPreviewMode={updatePreviewMode} theme={theme} onTheme={updateTheme} onClearPreviews={clearPreviews} collections={collections} bookmarks={bookmarks} onNewCollection={()=>setCollectionEditor({})} onRenameCollection={current=>setCollectionEditor({current})} onDeleteCollection={deleteGroup} user={user} providers={providers} locked={locked} onConnect={connect} onImport={() => setImport(true)} onExport={exportData} onLogout={signOutUser} onBack={backToLibrary}/> : <main className={`grid grid-${grid}`} >
       {phase === 'loading' && <><span className="sr-only" role="status">Loading your bookmarks</span>{Array.from({ length: 8 }, (_, i) => <div className="card skeleton" key={i} aria-hidden="true"><span className="picture"/><div className="card-foot"><i className="bone tile-bone"/><span><i className="bone"/><i className="bone short"/></span></div></div>)}</>}
-      {everSynced && phase !== 'error' && filtered.slice(0, limit).map(b => <BookmarkCard key={b.id} bookmark={b} previewMode={framesAllowed ? previewMode : 'off'} previewActive={activeManual === b.id || autoIds.includes(b.id)} automatic={activeManual !== b.id && autoIds.includes(b.id)} onPreview={togglePreview} onDetails={x => { setManual(null); setDetails(x.id); }} {...actions}/>)}
+      {everSynced && phase !== 'error' && filtered.slice(0, limit).map(b => <BookmarkCard key={b.id} bookmark={b} previewMode={previewMode} allowAutomatic={allowAutomatic} onDetails={x=>setDetails(x.id)} {...actions}/>)}
       {everSynced && phase !== 'error' && !filtered.length && (bookmarks.length ? <div className="empty"><h2>No bookmarks {term || tag ? 'match' : 'here yet'}</h2><p>{term || tag ? 'Try fewer words, or go back to all bookmarks.' : 'Add a link, or go back to all bookmarks.'}</p><button type="button" className="button" onClick={showAll}>Show all bookmarks</button></div>
         : <div className="empty first"><div className="fan blank" aria-hidden="true">{[0, 1, 2].map(i => <div className="fan-card" key={i}><span/><div><i className="bone tile-bone"/><i className="bone"/></div></div>)}</div><h2>Save your first bookmark</h2><p>Add a link, or bring in the ones from your browser.</p><div className="empty-actions"><button type="button" className="button" disabled={locked} onClick={() => setEditor({ collectionId: current?.id || '' })}>Add a link</button><button type="button" className="button raised" disabled={locked} onClick={() => setImport(true)}>Import bookmarks</button></div></div>)}
       {everSynced && phase !== 'error' && filtered.length > limit && <div className="more"><button type="button" className="button raised" onClick={() => setLimit(n => n + PAGE)}>Show {Math.min(PAGE, filtered.length - limit)} more</button></div>}
     </main>}
-    {opened && <BookmarkDetails key={opened.id + opened.url} bookmark={opened} previewMode={foreground && phase === 'ok' ? previewMode : 'off'} collection={names.get(opened.collectionId)} onTag={pickTag} close={() => setDetails('')} {...actions}/>}
-    {editor && <BookmarkEditor initial={editor} bookmarks={bookmarks} collections={collections} onSave={save} close={() => setEditor(null)}/>}
+    {opened && <BookmarkDetails key={opened.id + opened.url} bookmark={opened} previewMode={previewMode} allowAutomatic={foreground&&phase==='ok'} collection={names.get(opened.collectionId)} onTag={pickTag} close={() => setDetails('')} {...actions}/>}
+    {editor && <BookmarkEditor initial={editor} uid={uid} previewMode={previewMode} bookmarks={bookmarks} collections={collections} onSave={save} close={() => setEditor(null)}/>}
     {collectionEditor && <CollectionEditor current={collectionEditor.current} onSave={saveGroup} close={() => setCollectionEditor(null)}/>}
     {importOpen && <ImportDialog bookmarks={bookmarks} collections={collections} commit={async (data, progress) => { const plan = await commitImport(uid, data, bookmarks, collections, progress); showAll(); say(`Imported ${count(plan.accepted.length, 'bookmark')}`); }} close={() => setImport(false)}/>}
     {toast && <Toast key={toast.id} {...toast}/>}

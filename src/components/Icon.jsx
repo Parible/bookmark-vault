@@ -18,5 +18,5 @@ export default function Icon({ name, size = 20, filled = false }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{PATHS[name]}</svg>;
 }
 export function Logo({ size = 34 }) {
-  return <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#16171b"/><path d="M10 7.500h12v17l-6-4.600-6 4.600z" fill="#fff"/></svg>;
+  return <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--ink)"/><path d="M10 7.500h12v17l-6-4.600-6 4.600z" fill="var(--on-ink)"/></svg>;
 }
