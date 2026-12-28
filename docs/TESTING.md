@@ -8,13 +8,13 @@ The functional baseline is live at https://bookmark-vault-jet.vercel.app/. On 28
 
 Remaining before broad promotion: verify two physically separate devices and a separate live UID, HTML/JSON import and export through the production UI, optional real Vercel import with a user-authorized token, mobile/keyboard accessibility, and quota-abuse protection. Automated tests cover the import/export formats, mocked provider results and two-UID ownership, but are not a substitute for those live checks.
 
-## Gallery live preview, grid and settings update
+## Rich preview, theme and collections release
 
-- Publish the new `firestore.rules`. Verify owners can write preferences and read their own settings; separate/anonymous UIDs and arbitrary paths are denied. New screenshot writes are denied, and legacy records remain owner-only.
-- Add a synthetic embeddable HTTPS bookmark. No iframe should render until clicking Live preview with the default setting. Verify the page is framed with sandbox, no referrer and no app proxy; close it and confirm the iframe is removed. Test Details preview, a blocked site, and the always-available Open site fallback. Verify HTTP, local/IP, same-origin and unsafe schemes cannot frame.
-- In Settings, switch layouts between compact, comfortable, large and list. Reload and open a second tab to check saved grid size. Switch to Off to disable previews. Explicitly enable Automatic only in a test library: check at most three visible eligible frames, no URL with query/fragment automatically loads, and the frames pause in list view, settings, dialogs and hidden tabs. Confirm consent is browser-local and that sign-out clears visible frames. Restore On demand.
-- Delete a synthetic bookmark and collection, use Undo, then delete again and wait for the message to close. Confirm the other tab updates.
-- With old rules, bookmarks must still save; settings must clearly indicate when grid changes are temporary rather than synced. Do not use real personal URLs for test previews.
+- Run server tests: deny anonymous, invalid/mismatched/expired JWTs, private/mixed DNS, IP literals, redirected private endpoints, invalid images and query-bearing URLs. Verify metadata head parsing and favicon fallback, client cache key isolation and TTL.
+- Add an authorized synthetic public HTTPS bookmark with published OG metadata and favicon. Confirm no iframe or site scripts, title/description fill when blank; enter a custom title/description and verify it is preserved. Reload and confirm cached icon/cover. Try a private/query-bearing or inaccessible URL and confirm fallback.
+- In Settings, test Automatic, On demand, Off and Clear cache. Change System/Light/Dark, reload, confirm preference and that System follows OS. Check profile avatar fallback, all grid options and mobile.
+- Create and rename a synthetic collection via visible toolbar/Settings. Assign a bookmark and delete the collection (Undo available), then verify its bookmark stays Unfiled. Delete synthetic data and verify reload after sync.
+- Deployed Firestore rules are unchanged; ownership and preferences tests must pass. Never use private links for test requests.
 
 ## Live smoke test checklist (after Firebase and Vercel setup)
 
@@ -28,4 +28,4 @@ Remaining before broad promotion: verify two physically separate devices and a s
 
 ## Known design constraints
 
-Server timestamps are not preserved on import (imported links get new created times). One collection per link; multiple tags. Library-wide read on initial connect and no server-side search. Browser HTML exports are compatible with standard bookmark import; some metadata is app-specific. Vercel API results are previewed, not written until the user confirms import. A fixed host prevents token exfiltration via user-chosen API URLs; direct requests may fail due to CORS. There is no server proxy, scheduled import, paid resource or analytics.
+Server timestamps are not preserved on import (imported links get new created times). One collection per link; multiple tags. Library-wide read on initial connect and no server-side search. Browser HTML exports are compatible with standard bookmark import; some metadata is app-specific. Vercel API results are previewed, not written until the user confirms import. A fixed host prevents token exfiltration via user-chosen API URLs; direct requests may fail due to CORS. The metadata-only function is not a general proxy; it returns bounded validated metadata and images and has no server-side storage. There is no scheduled import, paid resource or analytics.

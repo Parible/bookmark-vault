@@ -6,6 +6,8 @@ import Dashboard from './components/Dashboard.jsx';
 import { Logo } from './components/Icon.jsx';
 import SignIn from './components/SignIn.jsx';
 import './styles.css';
+import {readTheme} from './lib/settings.js';
+document.documentElement.dataset.theme=readTheme();
 function App() {
   const [user, setUser] = useState(undefined), [busy, setBusy] = useState(false), [error, setError] = useState('');
   useEffect(() => configured ? observeAuth(setUser) : undefined, []);
