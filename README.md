@@ -10,7 +10,7 @@ A lightweight, public-source bookmark manager with private, real-time synced lib
 - Visual Gallery cards with real website favicons, Open Graph cover art, titles and descriptions, cached in the browser. Compact, comfortable, large and list layouts; system/light/dark themes, profile photos, starter tag suggestions and collection management.
 - Create/edit/delete with a few seconds to undo, favorite toggle, full-text client-side search, tags, collection create/rename/delete, unfiled view, sorting and incremental card rendering.
 - Import browser bookmarks (Netscape HTML) or JSON with a preview, validation and duplicate URL detection. Export complete libraries in either format. Nested folders become named collection paths. JSON and our HTML preserve tags, favorite status and notes; other browsers may ignore custom HTML attributes.
-- Optional, explicitly authorized Vercel project import. Render, GitHub, Railway and other sites use ordinary URL entry. No scraping, no background provider access, no token stored in Firestore or browser storage.
+- Optional Smart Sync: automatically add public GitHub repository links and authorized Vercel production links while the signed-in app is open. No provider tokens stored in Firestore or persistent browser storage.
 
 ## Rich website previews and preferences
 
@@ -53,7 +53,17 @@ npm run import:vercel -- --authorize
 unset VERCEL_TOKEN VERCEL_TEAM_ID
 ```
 
-The script writes `vercel-projects.json` with exclusive-create and private file permissions; it's gitignored. Review and import it from the app, then delete it securely when no longer needed. Revoke the temporary token after import. The output contains links, not the credential. There is no automatic sync with Vercel. See [Vercel project API](https://vercel.com/docs/rest-api/reference/endpoints/projects/retrieve-a-list-of-projects).
+The script writes `vercel-projects.json` with exclusive-create and private file permissions; it's gitignored. Review and import it from the app, then delete it securely when no longer needed. Revoke the temporary token after import. The output contains links, not the credential. This one-time importer remains available; Smart Sync can also reuse an explicitly authorized token in the current in-memory session. See [Vercel project API](https://vercel.com/docs/rest-api/reference/endpoints/projects/retrieve-a-list-of-projects).
+
+## Smart Sync
+
+Open Settings > Smart Sync. Enter a GitHub username and enable sync. Public owned, non-fork, non-archived repository homepages are included; Markdown README links and public starred repositories are optional. No GitHub token or private-repository scope is requested. Up to three pages of repositories/stars and the 30 most recently updated eligible READMEs are scanned, with a maximum of 500 links per source per run. Rate limits can prevent a scan; retry later.
+
+For Vercel, authorize a narrowly scoped access token in Settings. Only known production URLs are used. The token is held in the current Dashboard component's memory, not in localStorage, Firestore, URLs, logs or a backend. Reloading, disconnecting or signing out clears it; reauthorize the next session. A browser/provider restriction may prevent direct access; the one-time local importer is still supported.
+
+GitHub settings are UID-scoped and stored locally in this browser, not synced across devices. An enabled source checks on library open, reconnect/return when due, and approximately hourly while the page is visible. Sync now triggers an immediate check. Existing normalized exact URLs are skipped, including manually added links; imported links are grouped under GitHub or Vercel, with source tags. Concurrent Smart Sync runs use deterministic document IDs, server reads and create-only transactions; unrelated manually added links are untouched. Existing bookmarks are never updated or deleted. Deleting an imported link may allow it to return on the next scan if the source still publishes it. Only public HTTPS links without query parameters/fragments or embedded credentials are eligible. Metadata follows the existing preview preference and safety rules.
+
+This free-tier release intentionally has no closed-browser/background execution, no persistent Vercel connection, no GitHub private repository discovery, and no new Firestore rules or paid services. Continuous off-device sync would require a separate provider authorization and secure token/job backend.
 
 ## Architecture and privacy
 
@@ -74,7 +84,7 @@ Bookmarks have server timestamps and explicit collection IDs. Deleting a collect
 
 ## Free-tier design and limits
 
-One live listener per user's bookmark collection and one for collections. One small additional listener syncs the grid preference. Rich metadata consumes bounded Vercel Hobby function requests and bandwidth only on cache misses or explicit refresh; it does not consume Firestore image storage. The endpoint is authenticated with best-effort per-instance rate limits. Monitor shared Hobby quota and disable metadata if necessary. Filters and search operate on loaded data and do not issue additional queries. No server jobs. Spark currently allows 50,000 reads and 20,000 writes/day across the project; one device's initial load can read every bookmark. A public app can exhaust shared quotas, so monitor usage, start small, and consider Firebase App Check for Firestore before wider promotion. See [Firebase pricing](https://firebase.google.com/docs/projects/billing/firebase-pricing-plans) and [Firestore quotas](https://firebase.google.com/docs/firestore/quotas). If free limits are exhausted, operations can fail instead of automatically charging on Spark. Vercel Hobby quotas/personal use terms also apply. Avoid enabling Blaze, paid integrations, or larger paid runners.
+One live listener per user's bookmark collection and one for collections. One small additional listener syncs the grid preference. Rich metadata consumes bounded Vercel Hobby function requests and bandwidth only on cache misses or explicit refresh; it does not consume Firestore image storage. The endpoint is authenticated with best-effort per-instance rate limits. Monitor shared Hobby quota and disable metadata if necessary. Filters and search operate on loaded data and do not issue additional queries. No server jobs; Smart Sync only runs in the signed-in, open browser. Spark currently allows 50,000 reads and 20,000 writes/day across the project; one device's initial load can read every bookmark. A public app can exhaust shared quotas, so monitor usage, start small, and consider Firebase App Check for Firestore before wider promotion. See [Firebase pricing](https://firebase.google.com/docs/projects/billing/firebase-pricing-plans) and [Firestore quotas](https://firebase.google.com/docs/firestore/quotas). If free limits are exhausted, operations can fail instead of automatically charging on Spark. Vercel Hobby quotas/personal use terms also apply. Avoid enabling Blaze, paid integrations, or larger paid runners.
 
 ## Code map
 
