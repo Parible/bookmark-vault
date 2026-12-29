@@ -347,3 +347,12 @@ dialog::backdrop { background: rgb(18 19 24 / .42); }
   .theme-options { min-width:0; flex:1; }
   .settings-row:has(.theme-options) { flex-direction:column; align-items:stretch; }
 }
+
+.smart-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.smart-heading .button { flex:none; }
+.smart-source { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; }
+.smart-form { grid-column:1/-1; display:flex; flex-direction:column; gap:12px; max-width:520px; }
+.smart-form > .button { align-self:flex-start; }
+.smart-form .settings-actions { flex-wrap:wrap; }
+.smart-form .check { font-weight:400; align-items:flex-start; }
+.smart-form .check input { flex:none; }

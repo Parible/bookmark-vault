@@ -1,7 +1,8 @@
-import { collection, disableNetwork, doc, enableNetwork, onSnapshot, serverTimestamp, setDoc, updateDoc, deleteDoc, writeBatch } from 'firebase/firestore';
+import { collection, disableNetwork, doc, enableNetwork, onSnapshot, serverTimestamp, setDoc, updateDoc, deleteDoc, writeBatch, getDocsFromServer, runTransaction } from 'firebase/firestore';
 import { db, auth } from './firebase.js';
 import { normalizeBookmark, collectionName, planImport } from './model.js';
 import { normalizePreferences } from './settings.js';
+import { smartImportPlan } from './smart-sync.js';
 function requireOwner(uid) { if (!uid || auth.currentUser?.uid !== uid) throw new Error('Your session changed. Please sign in again.'); }
 const path = (uid, kind) => collection(db, 'users', uid, kind);
 const ref = (uid, kind, id) => doc(path(uid, kind), id);
@@ -57,3 +58,45 @@ export async function savePreferences(uid, input) {
   await setDoc(preferencesRef(uid), { ...normalizePreferences(input), updatedAt: serverTimestamp() });
 }
 export async function reconnect() { await disableNetwork(db); await enableNetwork(db); }
+
+// Stable IDs make concurrent Smart Sync runs idempotent. Manual imports retain
+// their existing document structure; live server reads skip existing manual URLs.
+async function smartId(value) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return 'smart-' + Array.from(new Uint8Array(digest), n=>n.toString(16).padStart(2,'0')).join('');
+}
+export async function commitSmartImport(uid, rows, signal) {
+  const check = () => { requireOwner(uid); signal?.throwIfAborted(); };
+  check();
+  const [bs, cs] = await Promise.all([getDocsFromServer(path(uid,'bookmarks')), getDocsFromServer(path(uid,'collections'))]);
+  check();
+  const unpack = s=>s.docs.map(d=>({...d.data(),id:d.id}));
+  const bookmarks=unpack(bs), collections=unpack(cs);
+  const plan=smartImportPlan(rows,bookmarks,collections);
+  const ids=new Map(collections.map(c=>[c.name.toLowerCase(),c.id]));
+  for(const name of plan.collections) {
+    const key=name.toLowerCase(), id=await smartId('collection:'+key), r=ref(uid,'collections',id);
+    check();
+    const collectionId=await runTransaction(db,async tx=>{
+      const snap=await tx.get(r); check();
+      if(!snap.exists()) {tx.set(r,{name,...stamp()});return id;}
+      return snap.data().name.toLowerCase()===key?id:'';
+    });
+    ids.set(key,collectionId);
+  }
+  let added=0;
+  for(let i=0;i<plan.accepted.length;i+=50) {
+    const items=await Promise.all(plan.accepted.slice(i,i+50).map(async ({bookmark,collection:group})=>({
+      ref:ref(uid,'bookmarks',await smartId('bookmark:'+bookmark.url)),
+      value:{...bookmark,collectionId:ids.get(group.toLowerCase())||'',...stamp()}
+    })));
+    check();
+    added+=await runTransaction(db,async tx=>{
+      const snaps=await Promise.all(items.map(item=>tx.get(item.ref)));check();
+      let n=0;
+      items.forEach((item,j)=>{if(!snaps[j].exists()){tx.set(item.ref,item.value);n++;}});
+      return n;
+    });
+  }
+  return { added, duplicates:plan.duplicates+plan.accepted.length-added };
+}
