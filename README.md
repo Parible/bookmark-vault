@@ -20,7 +20,7 @@ Go to **Settings → Smart Sync** to connect a source.
 | Source | Setup | What it imports |
 | --- | --- | --- |
 | GitHub | Enter your GitHub username and select **Enable and sync**. | Public repository homepages, with optional README links and starred repositories. No token required. |
-| Vercel | Create an [access token](https://vercel.com/account/tokens), paste it into Vault, and select **Connect and sync**. | One production URL per project. Preview deployments are excluded. |
+| Vercel | Create an [access token](https://vercel.com/account/tokens), paste it into Vault, enter a team ID if needed, check the authorization box, and select **Connect and sync**. | One production URL per project. Preview deployments are excluded. |
 
 New links are organized into source collections. Existing URLs are skipped without changing your saved bookmark details. You can sync manually or let Vault check when opened and periodically while visible. Sync does not run when the browser is closed.
 
