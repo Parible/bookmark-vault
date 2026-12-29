@@ -4,6 +4,7 @@ import { errorText, logout, linkProvider } from '../lib/firebase.js';
 import { filterBookmarks, normalizeTags, collectionName } from '../lib/model.js';
 import { DEFAULT_PREFERENCES, DEFAULT_TAGS, GRID_OPTIONS, normalizeGrid, readPreviewMode, writePreviewMode, readTheme, writeTheme } from '../lib/settings.js';
 import SettingsPage from './SettingsPage.jsx';
+import useSmartSync from '../lib/useSmartSync.js';
 import Avatar from './Avatar.jsx';
 import {clearMetadata} from '../lib/metadata.js';
 import { exportJson, exportHtml, downloadFile } from '../lib/transfer.js';
@@ -51,6 +52,8 @@ export default function Dashboard({ user }) {
 
   const everSynced = !!synced.bookmarks && !!synced.collections, pending = Object.values(metadata).some(m => m.pending), cached = Object.values(metadata).some(m => m.cache);
   const phase = loadError ? 'error' : !everSynced ? (slow ? 'offline' : 'loading') : cached ? 'offline' : 'ok', locked = phase !== 'ok';
+
+  const smartSync = useSmartSync(uid, !locked && !pending, foreground);
 
   const say = (text, undo) => { clearTimeout(toastTimer.current); setToast({ id: Date.now() + Math.random(), text, undo }); toastTimer.current = setTimeout(() => setToast(null), undo ? UNDO_MS : NOTICE_MS); };
   const attempt = async (work, message) => { setError(''); try { await work(); if (message) say(message); } catch (e) { setError(errorText(e)); } };
@@ -142,7 +145,7 @@ export default function Dashboard({ user }) {
     {phase === 'error' && <div className="note bad" role="alert"><span>Your library did not load. {loadError}</span><button type="button" className="button" onClick={() => location.reload()}>Try again</button></div>}
     {phase === 'offline' && <div className="note" role="status"><span>{everSynced ? 'You are offline. You can still browse. Adding and editing return when you reconnect.' : 'Your library cannot be reached yet. It opens as soon as you are connected.'}</span><button type="button" className="button secondary" onClick={() => reconnect().catch(() => {})}>Try again</button></div>}
     {error && <div className="note bad" role="alert"><span>{error}</span><button type="button" className="icon-button" aria-label="Dismiss" onClick={() => setError('')}><Icon name="x"/></button></div>}
-    {settingsOpen ? <SettingsPage grid={grid} onGrid={updateGrid} gridStatus={locked ? 'error' : gridStatus} previewMode={previewMode} onPreviewMode={updatePreviewMode} theme={theme} onTheme={updateTheme} onClearPreviews={clearPreviews} collections={collections} bookmarks={bookmarks} onNewCollection={()=>setCollectionEditor({})} onRenameCollection={current=>setCollectionEditor({current})} onDeleteCollection={deleteGroup} user={user} providers={providers} locked={locked} onConnect={connect} onImport={() => setImport(true)} onExport={exportData} onLogout={signOutUser} onBack={backToLibrary}/> : <main className={`grid grid-${grid}`} >
+    {settingsOpen ? <SettingsPage smartSync={smartSync} grid={grid} onGrid={updateGrid} gridStatus={locked ? 'error' : gridStatus} previewMode={previewMode} onPreviewMode={updatePreviewMode} theme={theme} onTheme={updateTheme} onClearPreviews={clearPreviews} collections={collections} bookmarks={bookmarks} onNewCollection={()=>setCollectionEditor({})} onRenameCollection={current=>setCollectionEditor({current})} onDeleteCollection={deleteGroup} user={user} providers={providers} locked={locked} onConnect={connect} onImport={() => setImport(true)} onExport={exportData} onLogout={signOutUser} onBack={backToLibrary}/> : <main className={`grid grid-${grid}`} >
       {phase === 'loading' && <><span className="sr-only" role="status">Loading your bookmarks</span>{Array.from({ length: 8 }, (_, i) => <div className="card skeleton" key={i} aria-hidden="true"><span className="picture"/><div className="card-foot"><i className="bone tile-bone"/><span><i className="bone"/><i className="bone short"/></span></div></div>)}</>}
       {everSynced && phase !== 'error' && filtered.slice(0, limit).map(b => <BookmarkCard key={b.id} bookmark={b} previewMode={previewMode} allowAutomatic={allowAutomatic} onDetails={x=>setDetails(x.id)} {...actions}/>)}
       {everSynced && phase !== 'error' && !filtered.length && (bookmarks.length ? <div className="empty"><h2>No bookmarks {term || tag ? 'match' : 'here yet'}</h2><p>{term || tag ? 'Try fewer words, or go back to all bookmarks.' : 'Add a link, or go back to all bookmarks.'}</p><button type="button" className="button" onClick={showAll}>Show all bookmarks</button></div>
