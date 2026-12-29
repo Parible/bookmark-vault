@@ -32,6 +32,9 @@
   "functions": {
     "api/metadata.js": {
       "maxDuration": 20
+    },
+    "api/vercel-sync.js": {
+      "maxDuration": 20
     }
   }
 }
