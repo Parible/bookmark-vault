@@ -10,7 +10,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test tests/model.test.mjs tests/preview.test.mjs tests/vercel.test.mjs tests/metadata.test.mjs",
+    "test": "node --test tests/model.test.mjs tests/preview.test.mjs tests/vercel.test.mjs tests/metadata.test.mjs tests/smart-sync.test.mjs",
     "test:rules": "firebase emulators:exec --project demo-bookmark-vault --only firestore 'node --test tests/firestore.rules.test.mjs'",
     "emulators": "firebase emulators:start --project demo-bookmark-vault --only auth,firestore",
     "import:vercel": "node scripts/vercel-import.mjs",
