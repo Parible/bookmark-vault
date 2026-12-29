@@ -29,3 +29,10 @@ Remaining before broad promotion: verify two physically separate devices and a s
 ## Known design constraints
 
 Server timestamps are not preserved on import (imported links get new created times). One collection per link; multiple tags. Library-wide read on initial connect and no server-side search. Browser HTML exports are compatible with standard bookmark import; some metadata is app-specific. Vercel API results are previewed, not written until the user confirms import. A fixed host prevents token exfiltration via user-chosen API URLs; direct requests may fail due to CORS. The metadata-only function is not a general proxy; it returns bounded validated metadata and images and has no server-side storage. There is no scheduled import, paid resource or analytics.
+
+
+## Remembered Vercel Smart Sync
+
+- Automated tests use a generated test-only AES-GCM key, mocked Firebase identity and Vercel responses: verify same-origin POST, ID-token/UID ownership, account/project binding, ciphertext tamper rejection, expiration, no token in JSON, fixed upstream host, bounded request data, invalid credentials, temporary rate limits, and cookie deletion. Check that a new request with only the Firebase ID token and cookie can sync without resubmitting the Vercel token.
+- Verify the deployed function rejects unsigned requests. Production must configure the server-only Secret `VAULT_VERCEL_COOKIE_KEY`; no real provider token should be used in CI.
+- With the account owner's explicit consent, authorize a temporary minimum-scope Vercel token in the production UI. Verify production URLs are imported only once, reload and check that the UI restores the remembered connection. Close/reopen and sign out/sign in as the same UID; verify continued sync without another token. Check a different UID cannot see the connection. Inspect only cookie flags, not cookie values. Disconnect and confirm reload no longer syncs; revoke the temporary token at Vercel. Do not import or delete personal data without the owner's consent.
