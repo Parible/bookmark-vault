@@ -12,6 +12,7 @@ A visual bookmark manager for saving, organizing and finding your links. Your li
 - Import and export bookmarks in browser-compatible HTML or JSON format.
 - Sign in with Google or GitHub; link both accounts to use the same library.
 - Automatically discover links from GitHub and Vercel with Smart Sync.
+- Select and delete multiple bookmarks, or unsync a source and remove its imports.
 
 ## Smart Sync
 
@@ -23,6 +24,8 @@ Go to **Settings → Smart Sync** to connect a source.
 | Vercel | Create an [access token](https://vercel.com/account/tokens), paste it into Vault, enter a team ID if needed, check the authorization box, and select **Connect and sync**. | One production URL per project. Preview deployments are excluded. |
 
 New links are organized into source collections. Existing URLs are skipped without changing your saved bookmark details. You can sync manually or let Vault check when opened and periodically while visible. Sync does not run when the browser is closed.
+
+Use **Select** in the library to delete individual or multiple bookmarks, including all results in the current filter. In **Settings → Smart Sync**, unsync GitHub, Vercel, or all sources and optionally remove their imported bookmarks. This does not delete manual bookmarks, collections, or upstream repository content. Removed links are excluded from future Smart Sync imports on that browser; **Allow again** clears those exclusions. Bookmark deletions are account-wide, but connections and exclusions are browser-specific, so unsync any other connected browsers as well.
 
 Vercel authorization is remembered on the same browser for up to 90 days. If the token expires, is revoked, or browser cookies are cleared, reconnect. Smart Sync is optional and independent of your sign-in method.
 

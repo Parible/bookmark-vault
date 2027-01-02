@@ -54,3 +54,55 @@ test('browser preferences are account scoped and contain no credentials',()=>{
   assert.equal(readSyncSettings('b',storage).github,false);
   assert.ok(!JSON.stringify([...map]).includes('secret'));
 });
+
+test('unsync identifies smart imports by stable IDs, not user-defined tags or collections',async()=>{
+  const {smartBookmarkId,syncedBookmarks}=await import('../src/lib/smart-sync.js');
+  const id=await smartBookmarkId('https://docs.mysite.dev/');
+  const github={id,url:'https://docs.mysite.dev/',tags:['github','readme'],collectionId:'moved'};
+  const vercel={id:await smartBookmarkId('https://app.mysite.dev/'),tags:['vercel'],collectionId:'v'};
+  const legacy={id:await smartBookmarkId('https://legacy.mysite.dev/'),tags:[],collectionId:'g'};
+  const unknown={id:await smartBookmarkId('https://unknown.mysite.dev/'),tags:[],collectionId:'moved'};
+  const manual={id:'manual-bookmark',tags:['github'],collectionId:'g'};
+  const bookmarks=[github,vercel,legacy,unknown,manual], collections=[{id:'g',name:'GitHub'},{id:'v',name:'Vercel'},{id:'moved',name:'My Projects'}];
+  assert.deepEqual(syncedBookmarks(bookmarks,collections,'github'),[github,legacy]);
+  assert.deepEqual(syncedBookmarks(bookmarks,collections,'vercel'),[vercel]);
+  assert.deepEqual(syncedBookmarks(bookmarks,collections,'all'),[github,vercel,legacy,unknown]);
+});
+test('removing one or many links prevents their reimport without suppressing other accounts',async()=>{
+  const {smartBookmarkId,rememberRemovedLinks,readRemovedLinks,filterRemovedRows,clearRemovedLinks}=await import('../src/lib/smart-sync.js');
+  const map=new Map(),storage={getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)};
+  const original='https://docs.mysite.dev/', edited='https://new.mysite.dev/', manual='https://manual.mysite.dev/';
+  const rows=[{url:original},{url:edited},{url:manual},{url:'https://keep.mysite.dev/'}];
+  await rememberRemovedLinks('a',[{id:await smartBookmarkId(original),url:edited},{id:'manual',url:manual}],storage);
+  assert.equal(readRemovedLinks('a',storage).size,3);
+  assert.deepEqual(await filterRemovedRows(rows,readRemovedLinks('a',storage)),{eligible:[rows[3]],skipped:3});
+  assert.deepEqual(await filterRemovedRows(rows,readRemovedLinks('b',storage)),{eligible:rows,skipped:0});
+  assert.ok(!JSON.stringify([...map]).includes('mysite.dev'));
+  await rememberRemovedLinks('a',[{id:'manual',url:manual}],storage);
+  assert.equal(readRemovedLinks('a',storage).size,3);
+  clearRemovedLinks('a',storage);
+  assert.deepEqual(await filterRemovedRows(rows,readRemovedLinks('a',storage)),{eligible:rows,skipped:0});
+});
+test('failed browser storage is not reported as a successful removal exclusion',async()=>{
+  const {rememberRemovedLinks,readRemovedLinks}=await import('../src/lib/smart-sync.js');
+  const storage={getItem:()=>null,setItem:()=>{throw new Error('storage full');}};
+  await assert.rejects(rememberRemovedLinks('a',[{id:'manual',url:'https://docs.mysite.dev/'}],storage),/storage full/);
+  assert.throws(()=>readRemovedLinks('a',{getItem:()=>'{'}));
+});
+
+test('unsync disconnects the chosen sources before optional cleanup',async()=>{
+  const {runUnsync}=await import('../src/lib/smart-sync.js');
+  const calls=[], handlers={
+    disconnectGithub:async()=>calls.push('github'),
+    disconnectVercel:async()=>calls.push('vercel'),
+    removeImported:async(source)=>{calls.push('remove:'+source);return 4;}
+  };
+  assert.equal(await runUnsync({...handlers,source:'all',remove:true}),4);
+  assert.deepEqual(calls,['github','vercel','remove:all']);
+  calls.length=0;
+  assert.equal(await runUnsync({...handlers,source:'github',remove:false}),0);
+  assert.deepEqual(calls,['github']);
+  calls.length=0;
+  await assert.rejects(runUnsync({...handlers,source:'all',remove:true,disconnectVercel:async()=>{throw new Error('connection failed');}}),/connection failed/);
+  assert.deepEqual(calls,['github']);
+});

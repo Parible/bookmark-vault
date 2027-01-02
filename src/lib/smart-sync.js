@@ -11,9 +11,9 @@ export function normalizeSyncSettings(value) {
 export function readSyncSettings(uid, storage = globalThis.localStorage) {
   try { return normalizeSyncSettings(JSON.parse(storage?.getItem(key(uid)) || '{}')); } catch { return normalizeSyncSettings({}); }
 }
-export function writeSyncSettings(uid, value, storage = globalThis.localStorage) {
+export function writeSyncSettings(uid, value, storage = globalThis.localStorage, strict = false) {
   const settings = normalizeSyncSettings(value);
-  try { storage?.setItem(key(uid), JSON.stringify(settings)); } catch { /* session still works */ }
+  try { if(strict&&!storage)throw new Error('Browser storage is unavailable.'); storage?.setItem(key(uid), JSON.stringify(settings)); } catch(e) { if(strict)throw e; /* session still works */ }
   return settings;
 }
 // No embedded credentials, query parameters, fragments, local hosts, or numeric hosts.
@@ -93,4 +93,64 @@ export function smartImportPlan(rows, bookmarks, collections) {
   return planImport(rows.slice(0,MAX_SYNC_ROWS).flatMap(row=> {
     const url=syncUrl(row?.url); return url ? [{ ...row, url }] : [];
   }), bookmarks, collections);
+}
+
+// Smart imports have stable IDs, unlike manually created/imported bookmarks.
+// Never use a tag or collection alone to decide whether a bookmark can be removed.
+const SMART_ID = /^smart-[a-f0-9]{64}$/;
+const exclusionKey = uid => `bookmark-vault.smart-sync.removed.${uid}`;
+export const isSmartBookmark = b => SMART_ID.test(b?.id || '');
+export async function smartId(value) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return 'smart-' + Array.from(new Uint8Array(digest), n=>n.toString(16).padStart(2,'0')).join('');
+}
+export const smartBookmarkId = url => smartId('bookmark:'+url);
+export function syncedBookmarks(bookmarks, collections, source = 'all') {
+  const groups = new Map(collections.map(c=>[c.id,c.name.toLowerCase()]));
+  return bookmarks.filter(b=>{
+    if(!isSmartBookmark(b))return false;
+    if(source==='all')return true;
+    const tags=(Array.isArray(b.tags)?b.tags:[]).map(t=>String(t).toLowerCase());
+    const sources=['github','vercel'].filter(s=>tags.includes(s));
+    const group=groups.get(b.collectionId);
+    // If someone edited the source tags/collection and they now conflict,
+    // only the all-source cleanup is unambiguous.
+    if(sources.length>1 || (sources.length===1&&['github','vercel'].includes(group)&&group!==sources[0]))return false;
+    return sources.length===1 ? sources[0]===source : group===source;
+  });
+}
+// Store only hashed identities, scoped to the same account/browser as Smart Sync.
+// Fail closed if browser storage is unavailable so a deleted link cannot silently return.
+export function readRemovedLinks(uid, storage=globalThis.localStorage) {
+  if(!storage)throw new Error('Browser storage is unavailable. Smart Sync cannot remember removed links.');
+  const values=JSON.parse(storage.getItem(exclusionKey(uid)) || '[]');
+  if(!Array.isArray(values)||values.some(id=>typeof id!=='string'||!SMART_ID.test(id)))throw new Error('Removed-link settings could not be read. Reset them in Smart Sync settings.');
+  return new Set(values);
+}
+export async function rememberRemovedLinks(uid, bookmarks, storage=globalThis.localStorage) {
+  const ids = new Set(bookmarks.filter(isSmartBookmark).map(b=>b.id));
+  const urls = bookmarks.map(b=>syncUrl(b.url)).filter(Boolean);
+  for(const id of await Promise.all(urls.map(smartBookmarkId)))ids.add(id);
+  if(!ids.size)return;
+  const excluded=readRemovedLinks(uid,storage);
+  for(const id of ids)excluded.add(id);
+  storage.setItem(exclusionKey(uid),JSON.stringify([...excluded]));
+}
+export async function filterRemovedRows(rows, excluded) {
+  const items=await Promise.all(rows.map(async row=>({row,id:await smartBookmarkId(syncUrl(row.url)||row.url)})));
+  const eligible=items.filter(item=>!excluded.has(item.id)).map(item=>item.row);
+  return {eligible,skipped:rows.length-eligible.length};
+}
+export function clearRemovedLinks(uid, storage=globalThis.localStorage) {
+  if(!storage)throw new Error('Browser storage is unavailable.');
+  storage.removeItem(exclusionKey(uid));
+}
+
+// Disconnect the selected sources before deleting anything. A failed disconnect
+// must never be reported as a successful unsync or trigger a destructive cleanup.
+export async function runUnsync({source,remove,disconnectGithub,disconnectVercel,removeImported}) {
+  if(!['github','vercel','all'].includes(source))throw new Error('Unknown Smart Sync source.');
+  if(source==='github'||source==='all')await disconnectGithub();
+  if(source==='vercel'||source==='all')await disconnectVercel();
+  return remove?removeImported(source):0;
 }

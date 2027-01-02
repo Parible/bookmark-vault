@@ -2,7 +2,7 @@ import { collection, disableNetwork, doc, enableNetwork, onSnapshot, serverTimes
 import { db, auth } from './firebase.js';
 import { normalizeBookmark, collectionName, planImport } from './model.js';
 import { normalizePreferences } from './settings.js';
-import { smartImportPlan } from './smart-sync.js';
+import { smartImportPlan, smartId, smartBookmarkId, readRemovedLinks, rememberRemovedLinks, syncedBookmarks, filterRemovedRows } from './smart-sync.js';
 function requireOwner(uid) { if (!uid || auth.currentUser?.uid !== uid) throw new Error('Your session changed. Please sign in again.'); }
 const path = (uid, kind) => collection(db, 'users', uid, kind);
 const ref = (uid, kind, id) => doc(path(uid, kind), id);
@@ -20,7 +20,29 @@ export async function saveBookmark(uid, input, id) {
   return created.id;
 }
 export async function setFavorite(uid, id, favorite) { requireOwner(uid); await updateDoc(ref(uid, 'bookmarks', id), { favorite: !!favorite, updatedAt: serverTimestamp() }); }
-export async function removeBookmark(uid, id) { requireOwner(uid); await deleteDoc(ref(uid, 'bookmarks', id)); }
+// Remember exclusions before deleting; a later foreground sync must not restore them.
+export async function removeBookmarks(uid, bookmarks) {
+  requireOwner(uid);
+  const unique=[...new Map(bookmarks.map(b=>[b.id,b])).values()];
+  if(!unique.length)return 0;
+  await rememberRemovedLinks(uid, unique);
+  let removed=0;
+  try {
+    for(let i=0;i<unique.length;i+=400) {
+      requireOwner(uid);
+      const batch=writeBatch(db), items=unique.slice(i,i+400);
+      for(const b of items)batch.delete(ref(uid,'bookmarks',b.id));
+      await batch.commit();removed+=items.length;
+    }
+  } catch(e) {throw new Error(`Removed ${removed} of ${unique.length} bookmarks. Retry the remaining items. ${e.message}`);}
+  return removed;
+}
+export async function removeSyncedBookmarks(uid, source) {
+  requireOwner(uid);
+  const [bs,cs]=await Promise.all([getDocsFromServer(path(uid,'bookmarks')),getDocsFromServer(path(uid,'collections'))]);
+  const unpack=s=>s.docs.map(d=>({...d.data(),id:d.id}));
+  return removeBookmarks(uid,syncedBookmarks(unpack(bs),unpack(cs),source));
+}
 export async function saveCollection(uid, name, id) {
   requireOwner(uid); const n = collectionName(name);
   if (id) await updateDoc(ref(uid, 'collections', id), { name: n, updatedAt: serverTimestamp() });
@@ -61,10 +83,6 @@ export async function reconnect() { await disableNetwork(db); await enableNetwor
 
 // Stable IDs make concurrent Smart Sync runs idempotent. Manual imports retain
 // their existing document structure; live server reads skip existing manual URLs.
-async function smartId(value) {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
-  return 'smart-' + Array.from(new Uint8Array(digest), n=>n.toString(16).padStart(2,'0')).join('');
-}
 export async function commitSmartImport(uid, rows, signal) {
   const check = () => { requireOwner(uid); signal?.throwIfAborted(); };
   check();
@@ -72,7 +90,10 @@ export async function commitSmartImport(uid, rows, signal) {
   check();
   const unpack = s=>s.docs.map(d=>({...d.data(),id:d.id}));
   const bookmarks=unpack(bs), collections=unpack(cs);
-  const plan=smartImportPlan(rows,bookmarks,collections);
+  const excluded=readRemovedLinks(uid);
+  const {eligible,skipped:initialSkipped}=await filterRemovedRows(rows,excluded);
+  const plan=smartImportPlan(eligible,bookmarks,collections);
+  let skipped=initialSkipped;
   const ids=new Map(collections.map(c=>[c.name.toLowerCase(),c.id]));
   for(const name of plan.collections) {
     const key=name.toLowerCase(), id=await smartId('collection:'+key), r=ref(uid,'collections',id);
@@ -87,16 +108,21 @@ export async function commitSmartImport(uid, rows, signal) {
   let added=0;
   for(let i=0;i<plan.accepted.length;i+=50) {
     const items=await Promise.all(plan.accepted.slice(i,i+50).map(async ({bookmark,collection:group})=>({
-      ref:ref(uid,'bookmarks',await smartId('bookmark:'+bookmark.url)),
+      ref:ref(uid,'bookmarks',await smartBookmarkId(bookmark.url)),
       value:{...bookmark,collectionId:ids.get(group.toLowerCase())||'',...stamp()}
     })));
     check();
-    added+=await runTransaction(db,async tx=>{
+    const result=await runTransaction(db,async tx=>{
       const snaps=await Promise.all(items.map(item=>tx.get(item.ref)));check();
-      let n=0;
-      items.forEach((item,j)=>{if(!snaps[j].exists()){tx.set(item.ref,item.value);n++;}});
-      return n;
+      const excluded=readRemovedLinks(uid);
+      let n=0, suppressed=0;
+      items.forEach((item,j)=>{
+        if(excluded.has(item.ref.id)){suppressed++;return;}
+        if(!snaps[j].exists()){tx.set(item.ref,item.value);n++;}
+      });
+      return {n,suppressed};
     });
+    added+=result.n;skipped+=result.suppressed;
   }
-  return { added, duplicates:plan.duplicates+plan.accepted.length-added };
+  return { added, skipped, duplicates:plan.duplicates+plan.accepted.length-added-(skipped-initialSkipped) };
 }

@@ -25,7 +25,7 @@ export default function SettingsPage({ smartSync, grid, onGrid, gridStatus, prev
       {linked.map(([id,type,name]) => <div className="settings-row" key={id}><b>{name}</b>{providers.includes(id) ? <span className="settings-connected">Connected</span> : <button type="button" className="button raised" onClick={() => onConnect(type,name)}>Connect {name}</button>}</div>)}
       <div className="settings-row"><div><b>Sign out</b><p className="muted small">Clear the library from this session.</p></div><button className="button secondary" type="button" onClick={onLogout}>Sign out</button></div>
     </section>
-    <SmartSyncSettings sync={smartSync} locked={locked}/>
+    <SmartSyncSettings sync={smartSync} locked={locked} bookmarks={bookmarks} collections={collections}/>
     <section className="settings-section">
       <div className="settings-heading collection-settings-heading"><div><h3>Collections</h3><p>Organize your bookmarks into your own groups.</p></div><button type="button" className="button raised" disabled={locked} onClick={onNewCollection}><Icon name="plus" size={17}/> New</button></div>
       {collections.length===0&&<div className="settings-row"><p className="muted small">No collections yet.</p></div>}

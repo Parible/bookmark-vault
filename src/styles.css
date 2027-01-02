@@ -356,3 +356,20 @@ dialog::backdrop { background: rgb(18 19 24 / .42); }
 .smart-form .settings-actions { flex-wrap:wrap; }
 .smart-form .check { font-weight:400; align-items:flex-start; }
 .smart-form .check input { flex:none; }
+
+/* Bulk selection and confirmed Smart Sync cleanup */
+.selection-trigger[aria-pressed=true] { background:var(--ink); color:var(--on-ink); }
+.selection-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:8px 40px 4px; }
+.selection-toolbar .check { min-height:36px; font-size:14px; }
+.selection-toolbar .delete-button { margin-left:auto; }
+.bookmark-select { flex:none; width:20px; height:20px; accent-color:var(--ink); margin:0 10px 0 0; cursor:pointer; }
+.card.is-selected { outline:2px solid var(--ink); outline-offset:2px; }
+.button.delete-button { background:var(--danger); color:#fff; }
+.cleanup-body { display:flex; flex-direction:column; gap:16px; }
+.cleanup-body .check { align-items:flex-start; }
+.cleanup-body .check input { flex:none; }
+.cleanup-body .dialog-actions { margin-top:6px; }
+@media (max-width:760px) {
+  .selection-toolbar { padding:6px 18px; gap:8px; }
+  .selection-toolbar .delete-button { margin-left:0; }
+}
